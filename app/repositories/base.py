@@ -3,6 +3,7 @@ from typing import Generic, TypeVar, Type, Optional, List, Any, Union, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import SQLModel, select, func, or_, and_
 from sqlalchemy import desc, asc
+from enum import Enum
 
 # Definición de tipos genéricos para el Modelo y los Esquemas
 ModelType = TypeVar("ModelType", bound=SQLModel)
@@ -90,6 +91,14 @@ class BaseRepository(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
     async def create(self, db: AsyncSession, *, obj_in: CreateSchemaType) -> ModelType:
         """Crea un nuevo registro en la base de datos."""
         obj_in_data = obj_in.model_dump()
+        
+        # Limpiamos tipos que asyncpg no soporta nativamente (como HttpUrl de Pydantic v2 y Enums)
+        for field, value in obj_in_data.items():
+            if hasattr(value, "scheme") and hasattr(value, "host"):  # Es un tipo Url de pydantic
+                obj_in_data[field] = str(value)
+            elif isinstance(value, Enum):
+                obj_in_data[field] = value.value
+                
         db_obj = self.model(**obj_in_data)
         db.add(db_obj)
         await db.commit()
@@ -108,6 +117,13 @@ class BaseRepository(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
             update_data = obj_in
         else:
             update_data = obj_in.model_dump(exclude_unset=True)
+            
+        # Limpiamos tipos que asyncpg no soporta nativamente
+        for field, value in update_data.items():
+            if hasattr(value, "scheme") and hasattr(value, "host"):
+                update_data[field] = str(value)
+            elif isinstance(value, Enum):
+                update_data[field] = value.value
             
         for field in update_data:
             if hasattr(db_obj, field):

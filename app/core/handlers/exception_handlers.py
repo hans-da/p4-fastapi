@@ -1,6 +1,7 @@
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
+from fastapi.encoders import jsonable_encoder
 from app.core.exceptions.base import AppException
 from app.schemas.response import ApiError
 
@@ -14,11 +15,13 @@ async def app_exception_handler(
     """
     return JSONResponse(
         status_code=exc.code,
-        content=ApiError(
-            codigo=exc.code,
-            mensaje=exc.message,
-            resultado=exc.result,
-        ).model_dump()
+        content=jsonable_encoder(
+            ApiError(
+                codigo=exc.code,
+                mensaje=exc.message,
+                resultado=exc.result,
+            )
+        )
     )
 
 async def validation_exception_handler(
@@ -29,13 +32,22 @@ async def validation_exception_handler(
     Captura los errores de validación de FastAPI (Pydantic) y los
     formatea bajo el esquema estándar de la aplicación.
     """
-    # Podemos extraer más detalle de exc.errors() si quisiéramos ser más específicos
+    errors = []
+    for err in exc.errors():
+        errors.append({
+            "loc": err.get("loc"),
+            "msg": err.get("msg"),
+            "type": err.get("type")
+        })
+
     return JSONResponse(
         status_code=400,
-        content=ApiError(
-            codigo=400,
-            mensaje="Datos inválidos",
-            resultado=exc.errors() # Agregamos el detalle de la validación para que el front sepa qué falló
-        ).model_dump()
+        content=jsonable_encoder(
+            ApiError(
+                codigo=400,
+                mensaje="Datos inválidos",
+                resultado=errors
+            )
+        )
     )
 

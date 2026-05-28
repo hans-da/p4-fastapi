@@ -40,11 +40,13 @@ class UserService:
             email_exists = await self.user_repo.get_by_email(db, email=obj_in.email)
             if email_exists:
                 raise UserAlreadyExistsException(conflict_type="email", value=obj_in.email)
-
-        # 3. Aplicar hash a la contraseña antes de persistir
-        user_data = obj_in.model_dump()
-        user_data["password"] = get_password_hash(obj_in.password)
         
+        # 3. Aplicar hash a la contraseña antes de persistir
+        user_data = obj_in.model_copy()
+        user_data.password = get_password_hash(obj_in.password)
+        
+        if user_data.profile_picture: user_data.profile_picture = str(user_data.profile_picture)
+
         # 4. Crear el usuario utilizando el repositorio genérico
         return await self.user_repo.create(db, obj_in=obj_in)
 
